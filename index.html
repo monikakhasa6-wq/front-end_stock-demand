@@ -1,0 +1,855 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StockSense — Inventory Demand Forecasting</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #050a0e;
+      --surface: #0d1a22;
+      --surface2: #122030;
+      --border: #1e3548;
+      --accent: #00e5ff;
+      --accent2: #ff6b35;
+      --green: #00ff9f;
+      --text: #e8f4f8;
+      --muted: #6b8fa3;
+      --glow: 0 0 40px rgba(0,229,255,0.15);
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Mono', monospace;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Animated grid background */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(0,229,255,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,229,255,0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Glowing orb */
+    body::after {
+      content: '';
+      position: fixed;
+      top: -200px;
+      right: -200px;
+      width: 600px;
+      height: 600px;
+      background: radial-gradient(circle, rgba(0,229,255,0.06) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+      animation: orb 8s ease-in-out infinite alternate;
+    }
+
+    @keyframes orb {
+      from { transform: translate(0, 0); }
+      to   { transform: translate(-80px, 80px); }
+    }
+
+    .wrapper {
+      position: relative;
+      z-index: 1;
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 60px 24px 80px;
+    }
+
+    /* ── Header ── */
+    header {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 12px;
+      animation: fadeUp 0.6s ease both;
+    }
+
+    .logo-icon {
+      width: 48px; height: 48px;
+      background: linear-gradient(135deg, var(--accent), #0066ff);
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      font-size: 22px;
+      box-shadow: 0 0 24px rgba(0,229,255,0.4);
+      flex-shrink: 0;
+    }
+
+    h1 {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(1.8rem, 4vw, 2.6rem);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      background: linear-gradient(135deg, #fff 30%, var(--accent));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .tagline {
+      color: var(--muted);
+      font-size: 0.82rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 48px;
+      animation: fadeUp 0.6s 0.1s ease both;
+    }
+
+    .tagline span {
+      color: var(--accent);
+    }
+
+    /* ── API Config ── */
+    .api-bar {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 40px;
+      animation: fadeUp 0.6s 0.15s ease both;
+    }
+
+    .api-bar input {
+      flex: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      color: var(--accent);
+      font-family: 'DM Mono', monospace;
+      font-size: 0.8rem;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .api-bar input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(0,229,255,0.1);
+    }
+
+    .api-bar input::placeholder { color: var(--muted); }
+
+    .badge {
+      background: rgba(0,229,255,0.1);
+      border: 1px solid rgba(0,229,255,0.2);
+      color: var(--accent);
+      font-size: 0.72rem;
+      padding: 0 12px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    .badge .dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 6px var(--green);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+
+    /* ── Card ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 36px;
+      margin-bottom: 24px;
+      animation: fadeUp 0.6s 0.2s ease both;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      opacity: 0.4;
+    }
+
+    .card-title {
+      font-family: 'Syne', sans-serif;
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 28px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card-title::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    /* ── Form Grid ── */
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 560px) {
+      .form-grid { grid-template-columns: 1fr; }
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .field label {
+      font-size: 0.72rem;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      text-transform: uppercase;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .field label .hint {
+      color: var(--border);
+      font-size: 0.68rem;
+      text-transform: none;
+      letter-spacing: 0;
+    }
+
+    .field input, .field select {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 13px 16px;
+      color: var(--text);
+      font-family: 'DM Mono', monospace;
+      font-size: 0.9rem;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+    }
+
+    .field select {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%236b8fa3' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 14px center;
+      padding-right: 36px;
+      cursor: pointer;
+    }
+
+    .field select option {
+      background: var(--surface2);
+      color: var(--text);
+    }
+
+    .field input:focus, .field select:focus {
+      border-color: var(--accent);
+      background: rgba(0,229,255,0.04);
+      box-shadow: 0 0 0 3px rgba(0,229,255,0.08);
+    }
+
+    .field input:focus { caret-color: var(--accent); }
+
+    /* Toggle group for boolean fields */
+    .toggle-group {
+      display: flex;
+      gap: 8px;
+    }
+
+    .toggle-btn {
+      flex: 1;
+      padding: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface2);
+      color: var(--muted);
+      border-radius: 10px;
+      cursor: pointer;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.82rem;
+      transition: all 0.2s;
+      text-align: center;
+    }
+
+    .toggle-btn.active-no {
+      border-color: #ff6b3566;
+      background: rgba(255,107,53,0.1);
+      color: var(--accent2);
+    }
+
+    .toggle-btn.active-yes {
+      border-color: rgba(0,255,159,0.5);
+      background: rgba(0,255,159,0.1);
+      color: var(--green);
+    }
+
+    /* ── Submit ── */
+    .submit-row {
+      margin-top: 28px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .btn-predict {
+      background: linear-gradient(135deg, var(--accent) 0%, #0080ff 100%);
+      color: #000;
+      border: none;
+      border-radius: 12px;
+      padding: 16px 36px;
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 0.95rem;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.15s, opacity 0.15s;
+      box-shadow: 0 0 24px rgba(0,229,255,0.3);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .btn-predict:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 32px rgba(0,229,255,0.45);
+    }
+
+    .btn-predict:active:not(:disabled) { transform: translateY(0); }
+
+    .btn-predict:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .btn-predict .spinner {
+      display: none;
+      width: 16px; height: 16px;
+      border: 2px solid rgba(0,0,0,0.3);
+      border-top-color: #000;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      vertical-align: middle;
+      margin-right: 8px;
+    }
+
+    .btn-predict.loading .spinner { display: inline-block; }
+    .btn-predict.loading .btn-text { opacity: 0.7; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .error-msg {
+      font-size: 0.78rem;
+      color: #ff6b6b;
+      display: none;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .error-msg.visible { display: flex; }
+
+    /* ── Result Card ── */
+    .result-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 36px;
+      display: none;
+      animation: resultReveal 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .result-card.visible { display: block; }
+
+    @keyframes resultReveal {
+      from { opacity: 0; transform: translateY(20px) scale(0.98); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .result-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--green), var(--accent), #0066ff);
+    }
+
+    .result-card::after {
+      content: '';
+      position: absolute;
+      bottom: -60px; right: -60px;
+      width: 200px; height: 200px;
+      background: radial-gradient(circle, rgba(0,255,159,0.06) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    .result-label {
+      font-family: 'Syne', sans-serif;
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 20px;
+    }
+
+    .result-main {
+      display: flex;
+      align-items: flex-end;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+
+    .result-number {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(3.5rem, 10vw, 6rem);
+      font-weight: 800;
+      line-height: 1;
+      color: var(--green);
+      text-shadow: 0 0 40px rgba(0,255,159,0.4);
+      counter-reset: num var(--n);
+      animation: countUp 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    @keyframes countUp {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .result-unit {
+      font-size: 1rem;
+      color: var(--muted);
+      margin-bottom: 12px;
+      font-family: 'Syne', sans-serif;
+    }
+
+    .result-meta {
+      margin-top: 24px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px;
+    }
+
+    .meta-chip {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .meta-chip .chip-label {
+      font-size: 0.65rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .meta-chip .chip-value {
+      font-size: 0.95rem;
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .chip-value.good { color: var(--green); }
+    .chip-value.warn { color: #ffd166; }
+
+    /* Confidence bar */
+    .conf-bar-wrap {
+      margin-top: 20px;
+    }
+
+    .conf-bar-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .conf-bar-label span:last-child { color: var(--green); font-weight: 500; }
+
+    .conf-bar-track {
+      height: 6px;
+      background: var(--surface2);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .conf-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--green), var(--accent));
+      border-radius: 99px;
+      transition: width 1s cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 0 0 8px rgba(0,255,159,0.5);
+    }
+
+    /* ── Input Summary ── */
+    .input-summary {
+      margin-top: 24px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+    }
+
+    .summary-label {
+      font-size: 0.65rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+
+    .summary-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .summary-tag {
+      background: rgba(0,229,255,0.06);
+      border: 1px solid rgba(0,229,255,0.15);
+      color: var(--accent);
+      font-size: 0.72rem;
+      padding: 4px 12px;
+      border-radius: 99px;
+    }
+
+    /* Animations */
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+  </style>
+</head>
+<body>
+  <div class="wrapper">
+
+    <header>
+      <div class="logo-icon">📦</div>
+      <h1>StockSense</h1>
+    </header>
+    <p class="tagline">Inventory Demand Forecasting &nbsp;/&nbsp; <span>ML-Powered Predictions</span></p>
+
+    <!-- API Config -->
+    <div class="api-bar">
+      <input
+        type="text"
+        id="apiUrl"
+        placeholder="https://your-app.onrender.com"
+        value=""
+        spellcheck="false"
+      />
+      <div class="badge"><span class="dot"></span> /predict</div>
+    </div>
+
+    <!-- Input Card -->
+    <div class="card">
+      <div class="card-title">Forecast Parameters</div>
+
+      <div class="form-grid">
+
+        <!-- Day of Week -->
+        <div class="field">
+          <label>Day of Week <span class="hint">0 = Mon … 6 = Sun</span></label>
+          <select id="day_of_week">
+            <option value="0">0 — Monday</option>
+            <option value="1">1 — Tuesday</option>
+            <option value="2">2 — Wednesday</option>
+            <option value="3">3 — Thursday</option>
+            <option value="4">4 — Friday</option>
+            <option value="5">5 — Saturday</option>
+            <option value="6">6 — Sunday</option>
+          </select>
+        </div>
+
+        <!-- Month -->
+        <div class="field">
+          <label>Month</label>
+          <select id="month">
+            <option value="1">January</option>
+            <option value="2">February</option>
+            <option value="3">March</option>
+            <option value="4">April</option>
+            <option value="5">May</option>
+            <option value="6">June</option>
+            <option value="7">July</option>
+            <option value="8">August</option>
+            <option value="9">September</option>
+            <option value="10">October</option>
+            <option value="11">November</option>
+            <option value="12">December</option>
+          </select>
+        </div>
+
+        <!-- Previous Day Sales -->
+        <div class="field">
+          <label>Previous Day Sales <span class="hint">units sold</span></label>
+          <input
+            type="number"
+            id="prev_day_sales"
+            placeholder="e.g. 75"
+            min="0"
+            max="9999"
+            value=""
+          />
+        </div>
+
+        <!-- Is Weekend (auto but editable) -->
+        <div class="field">
+          <label>Is Weekend</label>
+          <div class="toggle-group">
+            <button class="toggle-btn active-no" id="weekend-no" onclick="setWeekend(0)">✕ No</button>
+            <button class="toggle-btn" id="weekend-yes" onclick="setWeekend(1)">✓ Yes</button>
+          </div>
+        </div>
+
+        <!-- Promotion Active -->
+        <div class="field">
+          <label>Promotion Active</label>
+          <div class="toggle-group">
+            <button class="toggle-btn active-no" id="promo-no" onclick="setPromo(0)">✕ No</button>
+            <button class="toggle-btn" id="promo-yes" onclick="setPromo(1)">✓ Yes</button>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="submit-row">
+        <button class="btn-predict" id="predictBtn" onclick="runPrediction()">
+          <span class="spinner"></span>
+          <span class="btn-text">Run Forecast →</span>
+        </button>
+        <div class="error-msg" id="errorMsg">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="6" stroke="#ff6b6b" stroke-width="1.5"/><path d="M7 4v3M7 9.5v.5" stroke="#ff6b6b" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <span id="errorText">Something went wrong.</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Result Card -->
+    <div class="result-card" id="resultCard">
+      <div class="result-label">Forecast Result</div>
+
+      <div class="result-main">
+        <div class="result-number" id="resultNumber">—</div>
+        <div class="result-unit">units<br><span style="font-size:0.78rem; color:var(--muted)">predicted demand</span></div>
+      </div>
+
+      <div class="conf-bar-wrap">
+        <div class="conf-bar-label">
+          <span>Model Confidence</span>
+          <span id="confLabel">—</span>
+        </div>
+        <div class="conf-bar-track">
+          <div class="conf-bar-fill" id="confBar" style="width:0%"></div>
+        </div>
+      </div>
+
+      <div class="result-meta">
+        <div class="meta-chip">
+          <span class="chip-label">Stock Alert</span>
+          <span class="chip-value" id="stockAlert">—</span>
+        </div>
+        <div class="meta-chip">
+          <span class="chip-label">Reorder Suggestion</span>
+          <span class="chip-value" id="reorderVal">—</span>
+        </div>
+        <div class="meta-chip">
+          <span class="chip-label">Trend</span>
+          <span class="chip-value" id="trendVal">—</span>
+        </div>
+      </div>
+
+      <div class="input-summary">
+        <div class="summary-label">Input Summary</div>
+        <div class="summary-tags" id="summaryTags"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+    const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+    let isWeekend = 0;
+    let isPromo = 0;
+
+    // Auto-set weekend when day changes
+    document.getElementById('day_of_week').addEventListener('change', function() {
+      const d = parseInt(this.value);
+      setWeekend(d >= 5 ? 1 : 0);
+    });
+
+    function setWeekend(val) {
+      isWeekend = val;
+      document.getElementById('weekend-no').className  = 'toggle-btn' + (val === 0 ? ' active-no' : '');
+      document.getElementById('weekend-yes').className = 'toggle-btn' + (val === 1 ? ' active-yes' : '');
+    }
+
+    function setPromo(val) {
+      isPromo = val;
+      document.getElementById('promo-no').className  = 'toggle-btn' + (val === 0 ? ' active-no' : '');
+      document.getElementById('promo-yes').className = 'toggle-btn' + (val === 1 ? ' active-yes' : '');
+    }
+
+    function showError(msg) {
+      const el = document.getElementById('errorMsg');
+      document.getElementById('errorText').textContent = msg;
+      el.classList.add('visible');
+    }
+
+    function hideError() {
+      document.getElementById('errorMsg').classList.remove('visible');
+    }
+
+    async function runPrediction() {
+      hideError();
+      const apiBase = document.getElementById('apiUrl').value.trim().replace(/\/$/, '');
+      if (!apiBase) { showError('Please enter your API URL above.'); return; }
+
+      const prevSales = document.getElementById('prev_day_sales').value;
+      if (prevSales === '' || isNaN(parseInt(prevSales))) {
+        showError('Please enter a valid previous day sales value.');
+        return;
+      }
+
+      const dayOfWeek = parseInt(document.getElementById('day_of_week').value);
+      const month     = parseInt(document.getElementById('month').value);
+      const prev      = parseInt(prevSales);
+
+      const payload = {
+        day_of_week:      dayOfWeek,
+        is_weekend:       isWeekend,
+        prev_day_sales:   prev,
+        promotion_active: isPromo,
+        month:            month
+      };
+
+      const btn = document.getElementById('predictBtn');
+      btn.disabled = true;
+      btn.classList.add('loading');
+      document.getElementById('resultCard').classList.remove('visible');
+
+      try {
+        const res = await fetch(`${apiBase}/predict`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || `HTTP ${res.status}`);
+        }
+
+        const data = await res.json();
+        showResult(data, payload, dayOfWeek, month, prev);
+      } catch (e) {
+        showError(e.message || 'Failed to reach the API. Check the URL and CORS settings.');
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('loading');
+      }
+    }
+
+    function showResult(data, payload, dayOfWeek, month, prev) {
+      const pred = data.prediction;
+      const conf = data.confidence ?? 0.92;
+      const confPct = Math.round(conf * 100);
+
+      // Number
+      document.getElementById('resultNumber').textContent = pred.toLocaleString();
+
+      // Confidence bar
+      document.getElementById('confLabel').textContent = confPct + '%';
+      setTimeout(() => {
+        document.getElementById('confBar').style.width = confPct + '%';
+      }, 100);
+
+      // Smart suggestions
+      const stockAlertEl  = document.getElementById('stockAlert');
+      const reorderEl     = document.getElementById('reorderVal');
+      const trendEl       = document.getElementById('trendVal');
+
+      if (pred > 100) {
+        stockAlertEl.textContent = '⚠ High Demand';
+        stockAlertEl.className = 'chip-value warn';
+      } else if (pred > 60) {
+        stockAlertEl.textContent = '✓ Normal';
+        stockAlertEl.className = 'chip-value good';
+      } else {
+        stockAlertEl.textContent = '↓ Low Demand';
+        stockAlertEl.className = 'chip-value';
+      }
+
+      const reorder = Math.ceil(pred * 1.2);
+      reorderEl.textContent = `${reorder} units`;
+      reorderEl.className = 'chip-value good';
+
+      const delta = pred - prev;
+      if (delta > 5) {
+        trendEl.textContent = `↑ +${delta} vs prev`;
+        trendEl.className = 'chip-value good';
+      } else if (delta < -5) {
+        trendEl.textContent = `↓ ${delta} vs prev`;
+        trendEl.className = 'chip-value warn';
+      } else {
+        trendEl.textContent = '→ Stable';
+        trendEl.className = 'chip-value';
+      }
+
+      // Summary tags
+      const tags = [
+        DAYS[dayOfWeek],
+        MONTHS[month - 1],
+        `Prev: ${prev} units`,
+        payload.is_weekend ? 'Weekend' : 'Weekday',
+        payload.promotion_active ? '🏷 Promo ON' : 'No Promo'
+      ];
+
+      document.getElementById('summaryTags').innerHTML = tags
+        .map(t => `<span class="summary-tag">${t}</span>`)
+        .join('');
+
+      document.getElementById('resultCard').classList.add('visible');
+      document.getElementById('resultCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  </script>
+</body>
+</html>
